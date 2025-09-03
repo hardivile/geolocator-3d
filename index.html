@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Application de Localisation 3D</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      overflow-x: hidden;
+    }
+    .header {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%;
+      background: rgba(0, 0, 0, 0.8);
+      backdrop-filter: blur(10px);
+      padding: 15px 20px;
+      z-index: 1000;
+    }
+    .nav-container {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+    .logo {
+      font-size: 24px;
+      font-weight: bold;
+      background: linear-gradient(45deg, #00f5ff, #ff00f5);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .nav-buttons { display: flex; gap: 15px; }
+    .nav-btn {
+      padding: 8px 16px;
+      border-radius: 20px;
+      background: rgba(255, 255, 255, 0.1);
+      color: white;
+      cursor: pointer;
+      transition: 0.3s;
+    }
+    .nav-btn.active,
+    .nav-btn:hover {
+      background: linear-gradient(45deg, #00f5ff, #ff00f5);
+    }
+    .main-container { margin-top: 70px; padding: 20px; }
+    .mode-container { display: none; max-width: 1200px; margin: 0 auto; }
+    .mode-container.active { display: block; }
+    .controls-panel {
+      background: rgba(0,0,0,0.7);
+      border-radius: 15px;
+      padding: 20px;
+      margin-bottom: 20px;
+      backdrop-filter: blur(10px);
+    }
+    .control-input {
+      width: 100%;
+      padding: 10px;
+      border: none;
+      border-radius: 8px;
+      background: rgba(255,255,255,0.1);
+      color: white;
+    }
+    .btn {
+      padding: 12px 24px;
+      border: none;
+      border-radius: 8px;
+      background: linear-gradient(45deg, #00f5ff, #ff00f5);
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+      margin: 5px;
+      transition: 0.3s;
+    }
+    .btn:hover { transform: translateY(-2px); }
+    .scene-container {
+      width: 100%; height: 60vh;
+      border-radius: 15px;
+      overflow: hidden;
+      background: #000;
+      position: relative;
+    }
+    .info-panel {
+      background: rgba(0,0,0,0.8);
+      border-radius: 10px;
+      padding: 15px;
+      margin-top: 20px;
+    }
+    .location-info {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px,1fr));
+      gap: 15px;
+    }
+    .info-card {
+      background: rgba(255,255,255,0.1);
+      border-radius: 8px;
+      padding: 15px;
+      text-align: center;
+    }
+    .info-value { font-size: 24px; font-weight: bold; color: #00f5ff; }
+    .status-indicator {
+      width: 12px; height: 12px;
+      border-radius: 50%;
+      background: #ff4444;
+      display: inline-block;
+      margin-left: 10px;
+      animation: pulse 2s infinite;
+    }
+    .status-indicator.connected { background: #44ff44; }
+    @keyframes pulse { 50% { opacity: 0.5; } }
+    .ar-instructions {
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%,-50%);
+      background: rgba(0,0,0,0.8);
+      padding: 20px;
+      border-radius: 10px;
+      z-index: 10;
+    }
+  </style>
+
+  <!-- Librairies -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/aframe/1.4.0/aframe.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/AR.js/2.2.2/aframe-ar.js"></script>
+</head>
+<body>
+  <div class="header">
+    <div class="nav-container">
+      <div class="logo">🌍 GeoLocator 3D</div>
+      <div class="nav-buttons">
+        <div class="nav-btn active" onclick="switchMode('threejs')">Three.js 3D</div>
+        <div class="nav-btn" onclick="switchMode('ar')">Mode AR</div>
+        <div class="nav-btn" onclick="switchMode('map')">Carte 3D</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="main-container">
+    <!-- Mode Three.js -->
+    <div id="threejs-mode" class="mode-container active">
+      <div class="controls-panel">
+        <h3>🎯 Contrôles 3D</h3>
+        <input id="lat-input" class="control-input" placeholder="Latitude">
+        <input id="lng-input" class="control-input" placeholder="Longitude">
+        <input id="alt-input" class="control-input" placeholder="Altitude">
+        <button class="btn" onclick="updateLocation()">📍 Mettre à jour</button>
+        <button class="btn" onclick="getCurrentLocation()">🎯 Position actuelle</button>
+        <button class="btn" onclick="addMarker()">📌 Ajouter marqueur</button>
+      </div>
+      <div class="scene-container" id="threejs-container"></div>
+      <div class="info-panel">
+        <h3>📊 Localisation <span id="gps-status" class="status-indicator"></span></h3>
+        <div class="location-info">
+          <div class="info-card"><div id="current-lat" class="info-value">--</div><div>Latitude</div></div>
+          <div class="info-card"><div id="current-lng" class="info-value">--</div><div>Longitude</div></div>
+          <div class="info-card"><div id="current-alt" class="info-value">--</div><div>Altitude</div></div>
+          <div class="info-card"><div id="accuracy" class="info-value">--</div><div>Précision</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mode AR -->
+    <div id="ar-mode" class="mode-container">
+      <div class="controls-panel">
+        <h3>🔍 Réalité Augmentée</h3>
+        <button class="btn" onclick="startAR()">🚀 Démarrer</button>
+        <button class="btn" onclick="stopAR()">⏹️ Arrêter</button>
+      </div>
+      <div class="scene-container">
+        <a-scene id="ar-scene" embedded arjs="sourceType: webcam;" vr-mode-ui="enabled: false">
+          <a-marker preset="hiro">
+            <a-box position="0 0.5 0" material="color:#00f5ff;"></a-box>
+          </a-marker>
+          <a-entity camera></a-entity>
+        </a-scene>
+        <div id="ar-instructions" class="ar-instructions">
+          <h3>📱 Instructions AR</h3>
+          <p>Autorisez la caméra et pointez un marqueur.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mode Carte -->
+    <div id="map-mode" class="mode-container">
+      <div class="controls-panel">
+        <h3>🗺️ Carte 3D</h3>
+        <button class="btn" onclick="flyToLocation(48.8566,2.3522)">🗼 Paris</button>
+        <button class="btn" onclick="flyToLocation(40.7128,-74.0060)">🗽 New York</button>
+        <button class="btn" onclick="flyToLocation(35.6762,139.6503)">🗾 Tokyo</button>
+        <button class="btn" onclick="flyToLocation(41.8902,12.4922)">🏛 Rome</button>
+      </div>
+      <div class="scene-container" id="map-container"></div>
+    </div>
+  </div>
+
+  <script>
+    // Variables
+    let scene, camera, renderer, markers=[];
+    let currentLat=48.8566, currentLng=2.3522, currentAlt=100, watchId;
+
+    document.addEventListener("DOMContentLoaded",()=>{ initThreeJS(); setupGeolocation(); });
+
+    function switchMode(mode){
+      document.querySelectorAll('.nav-btn').forEach(btn=>btn.classList.remove('active'));
+      event.target.classList.add('active');
+      document.querySelectorAll('.mode-container').forEach(c=>c.classList.remove('active'));
+      document.getElementById(mode+"-mode").classList.add('active');
+    }
+
+    // Init Three.js
+    function initThreeJS(){
+      const c=document.getElementById('threejs-container');
+      c.innerHTML="";
+      scene=new THREE.Scene();
+      scene.background=new THREE.Color(0x000011);
+      camera=new THREE.PerspectiveCamera(75,c.clientWidth/c.clientHeight,0.1,1000);
+      camera.position.set(0,50,100);
+      renderer=new THREE.WebGLRenderer({antialias:true});
+      renderer.setSize(c.clientWidth,c.clientHeight);
+      c.appendChild(renderer.domElement);
+      scene.add(new THREE.AmbientLight(0x404040,0.6));
+      const dirLight=new THREE.DirectionalLight(0xffffff,0.8);
+      dirLight.position.set(50,100,50); scene.add(dirLight);
+      animate();
+      window.addEventListener("resize",()=>{camera.aspect=c.clientWidth/c.clientHeight;camera.updateProjectionMatrix();renderer.setSize(c.clientWidth,c.clientHeight);});
+    }
+
+    function animate(){
+      requestAnimationFrame(animate);
+      renderer.render(scene,camera);
+    }
+
+    // Geolocation
+    function setupGeolocation(){
+      if('geolocation' in navigator){
+        navigator.geolocation.getCurrentPosition(updateLocationDisplay);
+        watchId=navigator.geolocation.watchPosition(updateLocationDisplay);
+      }
+    }
+    function updateLocationDisplay(pos){
+      currentLat=pos.coords.latitude; currentLng=pos.coords.longitude; currentAlt=pos.coords.altitude||0;
+      document.getElementById('current-lat').textContent=currentLat.toFixed(6);
+      document.getElementById('current-lng').textContent=currentLng.toFixed(6);
+      document.getElementById('current-alt').textContent=currentAlt.toFixed(1);
+      document.getElementById('accuracy').textContent=pos.coords.accuracy.toFixed(1);
+      document.getElementById('gps-status').classList.add("connected");
+    }
+    function getCurrentLocation(){navigator.geolocation.getCurrentPosition(p=>{updateLocationDisplay(p);updateLocation();});}
+    function updateLocation(){
+      currentLat=parseFloat(document.getElementById('lat-input').value)||currentLat;
+      currentLng=parseFloat(document.getElementById('lng-input').value)||currentLng;
+      currentAlt=parseFloat(document.getElementById('alt-input').value)||currentAlt;
+      document.getElementById('current-lat').textContent=currentLat.toFixed(6);
+      document.getElementById('current-lng').textContent=currentLng.toFixed(6);
+      document.getElementById('current-alt').textContent=currentAlt.toFixed(1);
+    }
+    function addMarker(){ console.log("Marqueur ajouté"); }
+
+    // Carte 3D
+    function flyToLocation(lat,lng){
+      const c=document.getElementById("map-container");
+      c.innerHTML=`<div style="text-align:center"><h3>✈️ Vol en cours...</h3><p>${lat}, ${lng}</p></div>`;
+      setTimeout(()=>{c.innerHTML=`<div style="text-align:center"><h3>🎯 Arrivé à destination</h3><p>${lat}, ${lng}</p></div>`},3000);
+    }
+
+    // AR
+    function startAR(){document.getElementById("ar-instructions").style.display="none";}
+    function stopAR(){document.getElementById("ar-instructions").style.display="block";}
+  </script>
+</body>
+</html>
